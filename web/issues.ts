@@ -119,6 +119,12 @@ export const peopleLaneName = (who: Who, team: boolean): 'We do it' | 'I do it' 
 /** Where the quick add puts a new to-do: under Mine, or always in simple mode, to me (else it would vanish from the
  *  list), else the backlog. */
 export const quickAddHow = (who: Who, how: 'backlog' | 'me', simple = false): 'backlog' | 'me' => (simple || who === 'mine' ? 'me' : how);
+
+/** The first title is in the input. Failed adds wait behind anything already being typed. */
+export function restoreAddTitle(titles: string[], failed: string): string[] {
+  return titles[0] ? [...titles, failed] : [failed, ...titles.slice(1)];
+}
+
 /** The sidebar's To-dos count: my open ones (not done, not "won't do"), the done cards' ones included. */
 export function myOpenCount(items: { status: string; assignee: string | null }[], me: string): number {
   return items.filter((i) => i.status !== 'done' && i.status !== 'canceled' && i.assignee === me).length;

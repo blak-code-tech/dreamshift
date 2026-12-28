@@ -2,7 +2,15 @@
 // columns each shows, the quick add, the simple checklist's sections and the sidebar's count.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TODO_KEYS, keysReach, boardLaneIds, cleanWho, peopleLaneName, type Who, dueSections, forPeople, lanesFor, myOpenCount, nextWho, othersShown, quickAddHow, shownFor, visibleGroupIds, mineGroupIds, todoStyleOf, whoShown, WHO } from './issues.ts';
+import { TODO_KEYS, keysReach, boardLaneIds, cleanWho, peopleLaneName, type Who, dueSections, forPeople, lanesFor, myOpenCount, nextWho, othersShown, quickAddHow, restoreAddTitle, shownFor, visibleGroupIds, mineGroupIds, todoStyleOf, whoShown, WHO } from './issues.ts';
+
+test('a failed add returns its title for retry without replacing the next to-do', () => {
+  assert.deepEqual(restoreAddTitle([], 'Call'), ['Call']);
+  assert.deepEqual(restoreAddTitle([''], 'Call'), ['Call']);
+  const titles = restoreAddTitle(['Write'], 'Call');
+  assert.deepEqual(titles, ['Write', 'Call']);
+  assert.deepEqual(restoreAddTitle(titles, 'Read'), ['Write', 'Call', 'Read']);
+});
 
 const items = [
   { status: 'todo', assignee: 'me' },

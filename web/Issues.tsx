@@ -30,7 +30,7 @@ import { RadioGroup, RadioGroupItem } from "./components/ui/radio-group.tsx";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./components/ui/popover.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, menuItem } from "./components/ui/dropdown-menu.tsx";
 import { needsYou } from "./view.ts";
-import { ISSUE_STATUSES, LANES, STATUS_NAMES, whoShown, todoStyleOf, dueSections, othersShown, type TodoStyle, PRIORITY_NAMES, NO_LABEL, ORDER_FIELDS, PROPS, DEFAULT_GROUP, FIXED_KEYS, addBodyFor, byDone, cleanGroupBy, cleanHidden, cleanOrderDir, cleanOrderField, cleanWho, displayChanged, doneLast, dropFields, duplicateLabel, existingGroup, groupingsFor, groupIssues, hasDirection, nextGroupBy, orderSorter, recentEnough, uniqueOrder, DONE_WINDOWS, DEFAULT_DONE_WINDOW, doneWindowMs, doneWindowOf, type DoneWindow, type GroupBy, type Layout, type OrderDir, type OrderField, type Prop, dropInto, issueBack, issueChangeText, laneOf, boardLaneIds, peopleLaneName, matches, nextWho, quickAddHow, shownFor, mineGroupIds, type AddTarget, type LaneId, type Who } from "./issues.ts";
+import { ISSUE_STATUSES, LANES, STATUS_NAMES, whoShown, todoStyleOf, dueSections, othersShown, type TodoStyle, PRIORITY_NAMES, NO_LABEL, ORDER_FIELDS, PROPS, DEFAULT_GROUP, FIXED_KEYS, addBodyFor, byDone, cleanGroupBy, cleanHidden, cleanOrderDir, cleanOrderField, cleanWho, displayChanged, doneLast, dropFields, duplicateLabel, existingGroup, groupingsFor, groupIssues, hasDirection, nextGroupBy, orderSorter, recentEnough, uniqueOrder, DONE_WINDOWS, DEFAULT_DONE_WINDOW, doneWindowMs, doneWindowOf, type DoneWindow, type GroupBy, type Layout, type OrderDir, type OrderField, type Prop, dropInto, issueBack, issueChangeText, laneOf, boardLaneIds, peopleLaneName, matches, nextWho, quickAddHow, restoreAddTitle, shownFor, mineGroupIds, type AddTarget, type LaneId, type Who } from "./issues.ts";
 import { GROUP_COLORS, REMIND_STEPS, dueLabel, hasTime, remindLabel } from "./todos.ts";
 import { NEW_TODO, TODOS_EVENT } from "./Todos.tsx";
 import { record, undoable, undoNewChat } from "./undo.ts";
@@ -572,31 +572,39 @@ export function IssuesPage({ tasks, tasksLoaded = true, multi, onOpenTask, flash
   const add = (raw: string, asked: "backlog" | "me") => {
     const how = quickAddHow(team ? who : "all", asked, simple);
     const title = raw.trim();
-    if (!title) return;
+    if (!title) return Promise.resolve(false);
     const g = group !== "all" && group !== "none" ? group : undefined;
     const fields: IssueFields & { title: string } = { title, tidy: true, ...(g ? { group: g } : {}), assignee: how === "me" ? me : null, status: how === "me" ? "todo" : "backlog" };
-    undoable(tr("Added “{text}”", { text: clip(title, 40) }), () => api.addIssue(fields), (i) => api.deleteIssue(i.id).then(reloadTodos)).then(
+    return undoable(tr("Added “{text}”", { text: clip(title, 40) }), () => api.addIssue(fields), (i) => api.deleteIssue(i.id).then(reloadTodos)).then(
       (i) => {
         setData((d) => (d ? { ...d, issues: [...d.issues.filter((x) => x.id !== i.id), i] } : d));
         setSel(i.id);
         flash(simple ? tr("Added “{text}”", { text: clip(title, 40) }) : how === "me" ? tr("Added to your to-dos. We sort and tag it for you.") : tr("Added to the inbox. We sort and tag it for you."), { undo: true });
+        return true;
       },
-      (e: Error) => flash(e.message),
+      (e: Error) => {
+        flash(e.message);
+        return false;
+      },
     );
   };
 
   /** Add directly into a specific board column or list section (from its top-right + button). */
   const addAt = (raw: string, target: AddTarget, label: string) => {
     const title = raw.trim();
-    if (!title) return;
+    if (!title) return Promise.resolve(false);
     const fields = addBodyFor(title, target, me, group);
-    undoable(tr("Added “{text}”", { text: clip(title, 40) }), () => api.addIssue(fields), (i) => api.deleteIssue(i.id).then(reloadTodos)).then(
+    return undoable(tr("Added “{text}”", { text: clip(title, 40) }), () => api.addIssue(fields), (i) => api.deleteIssue(i.id).then(reloadTodos)).then(
       (i) => {
         setData((d) => (d ? { ...d, issues: [...d.issues.filter((x) => x.id !== i.id), i] } : d));
         setSel(i.id);
         flash(tr("Added to {list}. We sort and tag it for you.", { list: label }), { undo: true });
+        return true;
       },
-      (e: Error) => flash(e.message),
+      (e: Error) => {
+        flash(e.message);
+        return false;
+      },
     );
   };
 
@@ -1518,17 +1526,32 @@ function NewGroup({ groups, onDone, onError, multi }: { groups: IssueGroup[]; on
   );
 }
 
-function QuickAdd({ inputRef, onAdd, onClose, groupName, simple }: { inputRef: React.RefObject<HTMLInputElement | null>; onAdd: (t: string, how: "backlog" | "me") => void; onClose: () => void; groupName?: string; simple: boolean }) {
+/** Keep rapid entry available while saves are pending. Each submit reveals the next failed title, if any. */
+function useAddTitle() {
+  const [titles, setTitles] = useState<string[]>([]);
+  const pending = useRef(0);
+  const v = titles[0] ?? "";
+  const setV = (text: string) => setTitles((current) => [text, ...current.slice(1)]);
+  const submit = async (save: Promise<boolean>) => {
+    pending.current++;
+    setTitles((current) => current.slice(1));
+    const saved = await save;
+    pending.current--;
+    if (!saved) setTitles((current) => restoreAddTitle(current, v));
+  };
+  const canClose = () => !pending.current && !v.trim() && titles.length <= 1;
+  return { v, setV, submit, canClose };
+}
+
+function QuickAdd({ inputRef, onAdd, onClose, groupName, simple }: { inputRef: React.RefObject<HTMLInputElement | null>; onAdd: (t: string, how: "backlog" | "me") => Promise<boolean>; onClose: () => void; groupName?: string; simple: boolean }) {
   const tr = useT();
-  const [v, setV] = useState("");
+  const { v, setV, submit, canClose } = useAddTitle();
   const go = (how: "backlog" | "me") => {
-    if (!v.trim()) return;
-    onAdd(v, how);
-    setV("");
+    if (v.trim()) void submit(onAdd(v, how));
   };
   return (
     // Leaving the row empty closes it; with text it stays, so nothing typed is lost.
-    <div className="is-add" onBlur={(e) => !v.trim() && !e.currentTarget.contains(e.relatedTarget as Node | null) && onClose()}>
+    <div className="is-add" onBlur={(e) => canClose() && !e.currentTarget.contains(e.relatedTarget as Node | null) && onClose()}>
       <I.plus />
       <Input
         bare
@@ -1584,17 +1607,16 @@ function InlineAdd({
   submitLabel: string;
   agent?: boolean;
   group?: IssueGroup;
-  onAdd: (title: string) => void;
+  onAdd: (title: string) => Promise<boolean>;
   onClose: () => void;
 }) {
   const tr = useT();
-  const [v, setV] = useState("");
+  const { v, setV, submit: saveTitle, canClose } = useAddTitle();
   const inputRef = useRef<HTMLInputElement>(null);
   const submit = () => {
     const t = v.trim();
     if (!t) return;
-    onAdd(t);
-    setV("");
+    void saveTitle(onAdd(t));
     if (agent) onClose();
     else inputRef.current?.focus();
   };
@@ -1616,7 +1638,7 @@ function InlineAdd({
           aria-label={placeholder}
           onChange={(e) => setV(e.target.value)}
           onBlur={(e) => {
-            if (!v.trim() && !e.currentTarget.closest(".is-inline-add")?.contains(e.relatedTarget as Node | null)) onClose();
+            if (canClose() && !e.currentTarget.closest(".is-inline-add")?.contains(e.relatedTarget as Node | null)) onClose();
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
