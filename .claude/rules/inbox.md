@@ -6,6 +6,7 @@ paths:
   - "web/public/channels/**"
   - "server/inboxsync.ts"
   - "kit/lib/inboxsync.mjs"
+  - "kit/lib/mailtext.mjs"
   - "server/inbox.ts"
   - "server/inboxsend.ts"
   - "server/inboxsend.test.ts"
@@ -67,15 +68,13 @@ The Inbox keeps at most 800 conversations (`keptThreads` in `web/inbox-rules.ts`
 
 Who a reply goes to is fixed at Send, in the page (`sendIt` in `web/InboxPage.tsx`): the body (mail: `mailReplyFields`) and the Undo snapshot hold the id of the message To (mail, `answeredMessage`) or the named thread (Slack, `slackDmTarget`) came from. Without an id the send takes the newest message from someone else at the time it goes out. Never choose it on the server: it can have a newer mail the page has not shown yet. Tests in `web/inbox-rules.test.ts` and `server/inboxslack.test.ts`.
 
-The Snippets editor closes after a save only if the submitted draft is still current. Further edits in the same new draft keep the ID from its first save (`snippetAfterSave` in `web/snippets.ts`).
-
 The titles a snippet's `{first_name}` skips before a name (`TITLES`, `ARABIC_TITLES`, `DIPLOMA`, `ACADEMIC` and the degrees after it, `SUFFIX`, in `web/snippets.ts`) are frozen: a new title or a new language is a feature, not a bug fix; open an issue first and change the lists as one planned step, never one title per pull request.
 
 Calendar (`web/inboxcalendar.ts`): when two accounts contain the same provider event and occurrence, the agenda prefers a copy the person has not declined. The row opens that copy in its own account, and a Join link either copy has is kept. Test `web/inboxcalendar.test.ts`.
 
 Sign-offs are one list, `SIGNOFF` and `SIGNOFF_WORD` (the name on the same line) in `web/mailview.ts`, in the app's languages: a plain-text mail folds its tail after one (`trimText`), and the Email channel reads the same list through `isSignoff` (`commandOf` in `server/email.ts`), so a new word goes only there, with a case in `web/mailview.test.ts`. The lists are frozen: a new sign-off, a new spelling of one or a new language is a feature, not a bug fix; open an issue first and add the words as one planned step, never one sign-off per pull request (eight PRs grew `SIGNOFF` and `SIGNOFF_WORD` a word at a time).
 
-Plain-text mail links (`linkify` in `web/mailview.ts`): Outlook's `@mention` labels link only their own `mailto:` and never swallow an earlier or later link, and a bare mail address takes accented Latin letters (`MAIL_CHAR`), never other scripts. Test in `web/mailview.test.ts`.
+Plain-text mail links (`linkify` in `web/mailview.ts`): Outlook's `@mention` labels link only their own `mailto:` and never swallow an earlier or later link, and a bare mail address takes accented Latin letters (`MAIL_CHAR`), never other scripts. Where a web address ends is one rule for every finder of links in plain text (mail, calendar Join links, terminal, chat links, invite links, Slack replies, messenger texts): `urlChar` and `urlEnd` in `web/urlfind.ts` (a sentence's mark, a quote, `*`, a backtick, a `)` or `]` without its opening one and an apostrophe right after the host stay text; tests in `web/urlfind.test.ts`). Test in `web/mailview.test.ts`.
 
 Slack reply mentions (`toSlackText` in `web/slackview.ts`) convert `@Name`, `@here`, `@channel` and `@everyone` outside code only: inline code spans and closed fenced blocks stay as typed (their `&`, `<` and `>` escaped), so `npm install @alex/tool` in backticks is no mention; an unclosed fence is plain text, as in `parseMrkdwn`. `fromSlackText` turns a Slack reply the service gives back (a failed send, a cancelled send later, or Edit after a reload) back into typed text in the reply box, keeping `<@ID>` when the name would mention someone else. Test in `web/slackview.test.ts`.
 
