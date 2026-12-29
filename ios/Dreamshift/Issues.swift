@@ -1648,11 +1648,13 @@ struct IssueEditor: View {
         }
     }
 
-    /// Hands it to a new task and opens that task. Changed notes go along (the web does the same).
+    /// The editor opened with `issue`. The agent gets the latest notes from the server.
     private func handOff(_ i: Issue) async {
         busy = true
         defer { busy = false }
-        let changed = notes.trimmingCharacters(in: .whitespacesAndNewlines) != (i.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let draft = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let changed = draft != (issue?.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            && draft != (i.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard let id = await store.handIssueToAgent(i, note: changed ? notes : nil) else { return }
         dismiss()
         openTask(id)

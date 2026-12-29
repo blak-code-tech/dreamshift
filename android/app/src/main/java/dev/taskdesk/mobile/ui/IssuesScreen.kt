@@ -816,7 +816,7 @@ private fun IssueEditor(
                     Text(if (queued) tr("An agent starts it when {keys} is done", "keys" to keys) else tr("Waits for {keys}", "keys" to keys), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                 } else if (issue != null && !IssueRules.closed(issue)) {
                     HorizontalDivider(color = p.line)
-                    TextButton(enabled = onHandOff != null && !offline, onClick = { onHandOff?.invoke(notes.takeIf { it.trim() != issue.notes.orEmpty().trim() && it.isNotBlank() }) }) {
+                    TextButton(enabled = onHandOff != null && !offline, onClick = { onHandOff?.invoke(IssueRules.handOffNote(opened, issue, notes)) }) {
                         Icon(Icons.Filled.PlayArrow, null, Modifier.padding(end = 4.dp).size(IconSize.inline))
                         Text(tr("Let an agent do it"))
                     }

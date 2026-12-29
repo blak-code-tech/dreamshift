@@ -276,6 +276,15 @@ class IssueRulesTest {
         assertEquals(mapOf("title" to "Renamed"), IssueRules.changedFields(opened, refreshed, renamed))
     }
 
+    @Test fun handingOffAfterARefreshOnlyAddsANoteTypedHere() {
+        val opened = mapOf("notes" to "Monday")
+        val refreshed = i("1", notes = "Tuesday")
+        assertNull(IssueRules.handOffNote(opened, refreshed, "Monday"))
+        assertNull(IssueRules.handOffNote(opened, refreshed, " Tuesday "))
+        assertNull(IssueRules.handOffNote(opened, refreshed, " "))
+        assertEquals("Use the PDF", IssueRules.handOffNote(opened, refreshed, "Use the PDF"))
+    }
+
     @Test fun names() {
         assertEquals("Doing", IssueRules.name("progress"))
         assertEquals("Urgent", IssueRules.priorityName(1))

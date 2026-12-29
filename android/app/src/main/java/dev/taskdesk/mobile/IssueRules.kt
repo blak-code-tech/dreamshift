@@ -397,6 +397,12 @@ object IssueRules {
         return fields.filter { (key, value) -> opened[key] != value && previous[key] != value }
     }
 
+    /** The agent already gets the current notes. Only a local edit is an extra instruction. */
+    fun handOffNote(opened: Map<String, Any?>, current: Issue, notes: String): String? {
+        val draft = notes.trim()
+        return notes.takeIf { draft.isNotEmpty() && draft != (opened["notes"] as? String)?.trim() && draft != current.notes.orEmpty().trim() }
+    }
+
     /** Only undo fields that changed. Clearing a due date also removes its reminders. */
     fun previousFields(i: Issue, keys: Set<String>): Map<String, Any?> = mapOf(
         "title" to i.text, "notes" to i.notes.orEmpty(), "priority" to i.priority, "labels" to i.labels,
