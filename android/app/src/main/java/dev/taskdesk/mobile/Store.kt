@@ -1035,12 +1035,16 @@ class Store(app: Application) : AndroidViewModel(app) {
         val gen = chatLoadGen
         val key = chatPagingKey ?: return
         val folded = wantFolded()
+        val pageAtStart = lastPage
+        val carriedAtStart = chatCarried
         chatEarlierLoading = true
         viewModelScope.launch {
             try {
                 val whole = runCatching { Api(p).events(id, folded, etag = null, limit = null).events }.getOrNull() ?: return@launch
                 if (pairing.value != p || gen != chatLoadGen || openTask.value != id || chatPagingKey != key) return@launch
-                chatServer = whole
+                // A poll may already have shown a newer reply. Keep that end page, or leave it alone if there is a gap.
+                chatServer = if (lastPage == pageAtStart) whole
+                    else ChatPaging.join(whole, lastPage, lastPageFrom, carriedAtStart) ?: return@launch
                 chatEarlier = true
                 chatOlder.value = 0
                 chatEarlierFrom = null

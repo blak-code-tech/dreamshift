@@ -656,11 +656,17 @@ final class ChatModel {
         guard loaded, older > 0, !loadingEarlier, let api = store.api else { return }
         loadingEarlier = true
         let folded = loadedFolded, id = taskId
+        let pageAtStart = lastPage?.events, carriedAtStart = carried
         Task { @MainActor [weak self] in
             let got = try? await api.events(id, etag: nil, folded: folded, limit: nil)
             guard let self else { return }
             self.loadingEarlier = false
-            guard let got, let all = got.events, self.loadedFolded == folded else { return }
+            guard let got, var all = got.events, self.loadedFolded == folded else { return }
+            // A poll may already have shown a newer reply. Keep that end page, or leave it alone if there is a gap.
+            if let page = self.lastPage, page.events != pageAtStart {
+                guard let joined = ChatPaging.join(shown: all, page: page.events, from: page.from, carried: carriedAtStart) else { return }
+                all = joined
+            }
             self.showEarlier(all, older: 0, from: nil)
         }
     }
