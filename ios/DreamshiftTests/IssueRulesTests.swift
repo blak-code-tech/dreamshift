@@ -19,6 +19,17 @@ final class IssueRulesTests: XCTestCase {
         XCTAssertTrue(closed)
     }
 
+    func testHandingOffAfterARefreshOnlyAddsANoteTypedHere() {
+        var opened = issue("1", "todo", nil)
+        opened.notes = "Monday"
+        var refreshed = opened
+        refreshed.notes = "Tuesday"
+        XCTAssertNil(IssueRules.handOffNote(opened: opened, current: refreshed, notes: "Monday"))
+        XCTAssertNil(IssueRules.handOffNote(opened: opened, current: refreshed, notes: " Tuesday "))
+        XCTAssertNil(IssueRules.handOffNote(opened: opened, current: refreshed, notes: " "))
+        XCTAssertEqual(IssueRules.handOffNote(opened: opened, current: refreshed, notes: "Use the PDF"), "Use the PDF")
+    }
+
     func testLaneOf() {
         XCTAssertEqual(IssueRules.lane(issue("a", "done", "me")), .done)
         XCTAssertEqual(IssueRules.lane(issue("b", "canceled", nil)), .done)
