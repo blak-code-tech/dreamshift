@@ -489,6 +489,23 @@ test('a newer done card fills in a due date and group missing on the existing to
   assert.deepEqual([todos?.[0].due, todos?.[0].group, todos?.[1].due], ['2099-03-06', acme.id, '2099-01-01']);
 });
 
+test('a newer done card keeps the dates, reminders and group of both repeated to-dos', () => {
+  issues.watchTasks();
+  const task = store.createTask({ prompt: 'Trip', cwd: dir, model: 'm', owner: 'ann' });
+  const group = issues.addGroup('ann', { name: 'Travel' }).id;
+  const todos = [
+    { text: 'Pay deposit', due: '2099-01-05T12:00', remind: [60], group },
+    { text: 'Book taxi', due: '2099-01-05T13:00', remind: [30], group },
+  ];
+  store.addEvent(task.id, { kind: 'done', summary: 'Trip', links: [], todos });
+  const card = store.addEvent(task.id, { kind: 'done', summary: 'Updated trip', links: [], todos: todos.map(({ text }) => ({ text })) });
+  assert.deepEqual(card.kind === 'done' && card.todos, todos);
+  for (const [index, expected] of todos.entries()) {
+    const { text, due, remind, group } = issues.issueOfCard(task.id, index)!;
+    assert.deepEqual({ text, due, remind, group }, expected);
+  }
+});
+
 test("a teammate's tick, edit and delete of a done card's to-do stay, and the owner's card follows", () => {
   // Given: Bob does one, nobody does one in a shared group, and Ann still has one there.
   const task = store.createTask({ prompt: 'Trip', cwd: dir, model: 'm', owner: 'ann' } as Parameters<typeof store.createTask>[0]);

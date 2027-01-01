@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import { writeFileAtomic } from '../kit/lib/writeatomic.cjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { DATA_DIR, broadcast, eventsLoaded, getEvents, getTask, listTasks, onChange, patchEvent, type ChatEvent, type Task } from './store.ts';
+import { DATA_DIR, broadcast, eventsLoaded, getEvents, getTask, listTasks, onChange, patchEvent, type ChatEvent, type Task, type Todo } from './store.ts';
 import { setAside } from './setaside.ts';
 import { getPerson, isMultiplayer, listPeople, type Person } from './people.ts';
 import { getSettings } from './settings.ts';
@@ -1082,7 +1082,7 @@ export function syncCardTodos(taskId: string): boolean {
   if (!todos.length && !mine.length) return false;
   const owner = meOf(task.owner ?? null);
   const used = new Set<Issue>();
-  const relinked: Issue[] = [];
+  const nextTodos = todos.slice();
   let changed = false;
   todos.forEach((t, idx) => {
     if (!card) return;
@@ -1121,7 +1121,7 @@ export function syncCardTodos(taskId: string): boolean {
       if (!i.group && group) fill.group = group;
       if (Object.keys(fill).length) apply(f, i, fill, 'taskdesk');
       i.card = { task: taskId, event: card.id, i: idx };
-      relinked.push(i);
+      nextTodos[idx] = todoFromIssue(t, i);
       changed = true;
       return;
     }
@@ -1152,7 +1152,8 @@ export function syncCardTodos(taskId: string): boolean {
     changed = true;
   }
   if (changed) save(f);
-  for (const i of relinked) pushToCard(i);
+  // A patch immediately runs this sync again. Give it all the relinked to-dos at once.
+  if (card && nextTodos.some((t, idx) => t !== todos[idx])) patchEvent(taskId, card.id, { todos: nextTodos });
   return changed;
 }
 
@@ -1164,6 +1165,11 @@ function pushToCard(i: Issue) {
   const ev = getEvents(c.task).find((e): e is DoneEv => e.id === c.event && e.kind === 'done');
   const t = ev?.todos?.[c.i];
   if (!ev || !t) return;
+  const next = todoFromIssue(t, i);
+  if (next !== t) patchEvent(c.task, ev.id, { todos: ev.todos!.map((x, k) => (k === c.i ? next : x)) });
+}
+
+function todoFromIssue(t: Todo, i: Issue): Todo {
   const done = closed(i.status);
   const next = { ...t, text: i.text };
   if (done && !t.done) Object.assign(next, { done: true, doneAt: i.doneAt ?? Date.now() });
@@ -1175,8 +1181,7 @@ function pushToCard(i: Issue) {
   }
   if (i.remind?.length) next.remind = i.remind;
   else delete next.remind;
-  if (JSON.stringify(next) === JSON.stringify(t)) return;
-  patchEvent(c.task, ev.id, { todos: ev.todos!.map((x, k) => (k === c.i ? next : x)) });
+  return JSON.stringify(next) === JSON.stringify(t) ? t : next;
 }
 
 // ---------- the to-do calls (todos.ts, /api/todos, the phone apps) ----------
