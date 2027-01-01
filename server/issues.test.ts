@@ -489,6 +489,20 @@ test('a newer done card fills in a due date and group missing on the existing to
   assert.deepEqual([todos?.[0].due, todos?.[0].group, todos?.[1].due], ['2099-03-06', acme.id, '2099-01-01']);
 });
 
+test('Undo restores the group of every to-do on the same done card', () => {
+  issues.watchTasks();
+  const task = store.createTask({ prompt: 'Launch', cwd: dir, model: 'm', owner: 'ann' });
+  const group = issues.addGroup('ann', { name: 'Release' }).id;
+  const todos = [{ text: 'Write notes', group }, { text: 'Publish', group }];
+  store.addEvent(task.id, { kind: 'done', summary: 'Launch', links: [], todos });
+  const groups = () => openTodosOf(store.getEvents(task.id)).map((t) => t.group);
+  issues.removeGroup(ann, group);
+  assert.deepEqual(groups(), [undefined, undefined]);
+  issues.restoreGroup(ann, group);
+  assert.deepEqual(groups(), [group, group]);
+  assert.deepEqual(todos.map((_, i) => issues.issueOfCard(task.id, i)?.group), [group, group]);
+});
+
 test('a newer done card keeps the dates, reminders and group of both repeated to-dos', () => {
   issues.watchTasks();
   const task = store.createTask({ prompt: 'Trip', cwd: dir, model: 'm', owner: 'ann' });
